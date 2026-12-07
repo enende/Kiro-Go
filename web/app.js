@@ -17,6 +17,8 @@
   const selectedAccounts = new Set();
   let filterKeyword = '';
   let filterStatus = 'all';
+  let currentPage = 1;
+  let pageSize = 20;
   let privacyModeEnabled = true;
   let promptRules = [];
   let builderIdSession = '';
@@ -696,15 +698,48 @@
       return true;
     });
   }
+  function getAccountPage() {
+    const filtered = getFilteredAccounts();
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    currentPage = Math.min(Math.max(currentPage, 1), totalPages);
+    const start = (currentPage - 1) * pageSize;
+    return {
+      accounts: filtered.slice(start, start + pageSize),
+      totalItems,
+      totalPages
+    };
+  }
+  function resetAccountPage() {
+    currentPage = 1;
+    selectedAccounts.clear();
+  }
   function onFilterChange() {
     filterKeyword = $('filterSearch').value;
     filterStatus = $('filterStatusSelect').value;
+    resetAccountPage();
     renderAccounts();
   }
+  function onPageSizeChange() {
+    const nextSize = parseInt($('pageSizeSelect').value, 10);
+    pageSize = [20, 50, 100].includes(nextSize) ? nextSize : 20;
+    resetAccountPage();
+    renderAccounts();
+  }
+  function changeAccountPage(page) {
+    const pagination = getAccountPage();
+    const nextPage = Math.min(Math.max(page, 1), pagination.totalPages);
+    if (nextPage === currentPage) return;
+    currentPage = nextPage;
+    selectedAccounts.clear();
+    renderAccounts();
+    const toolbar = $('accountsToolbar');
+    if (toolbar) toolbar.scrollIntoView({ block: 'start' });
+  }
   function toggleSelectAll(checked) {
-    const filtered = getFilteredAccounts();
-    if (checked) filtered.forEach(a => selectedAccounts.add(a.id));
-    else selectedAccounts.clear();
+    const pageAccounts = getAccountPage().accounts;
+    selectedAccounts.clear();
+    if (checked) pageAccounts.forEach(a => selectedAccounts.add(a.id));
     renderAccounts();
     updateBatchBar();
   }
@@ -718,17 +753,58 @@
     const count = selectedAccounts.size;
     const cb = $('selectAllCheckbox');
     if (cb) {
-      const filtered = getFilteredAccounts();
-      const selectedFiltered = filtered.filter(a => selectedAccounts.has(a.id)).length;
-      cb.checked = filtered.length > 0 && selectedFiltered === filtered.length;
-      cb.indeterminate = selectedFiltered > 0 && selectedFiltered < filtered.length;
+      const pageAccounts = getAccountPage().accounts;
+      const selectedOnPage = pageAccounts.filter(a => selectedAccounts.has(a.id)).length;
+      cb.checked = pageAccounts.length > 0 && selectedOnPage === pageAccounts.length;
+      cb.indeterminate = selectedOnPage > 0 && selectedOnPage < pageAccounts.length;
     }
     if (count > 0) {
       bar.classList.remove('hidden');
-      $('batchCount').textContent = String(count);
+      $('batchCount').textContent = t('batch.selected', count);
     } else {
       bar.classList.add('hidden');
     }
+  }
+
+  function getVisiblePageNumbers(totalPages) {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, index) => index + 1);
+    const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+    const sorted = Array.from(pages).filter(page => page >= 1 && page <= totalPages).sort((a, b) => a - b);
+    const result = [];
+    sorted.forEach((page, index) => {
+      if (index > 0 && page - sorted[index - 1] > 1) result.push('ellipsis-' + page);
+      result.push(page);
+    });
+    return result;
+  }
+
+  function renderAccountPagination(totalItems, totalPages) {
+    const displayPage = totalItems > 0 ? currentPage : 0;
+    const displayPages = totalItems > 0 ? totalPages : 0;
+    const compact = $('paginationCompactText');
+    if (compact) compact.textContent = t('pagination.compact', displayPage, displayPages);
+
+    const prevTop = $('paginationPrevTop');
+    const nextTop = $('paginationNextTop');
+    if (prevTop) prevTop.disabled = totalItems === 0 || currentPage <= 1;
+    if (nextTop) nextTop.disabled = totalItems === 0 || currentPage >= totalPages;
+
+    const summary = $('paginationSummary');
+    if (summary) summary.textContent = t('pagination.summary', totalItems, displayPage, displayPages);
+
+    const pages = $('paginationPages');
+    if (!pages) return;
+    const pageButtons = getVisiblePageNumbers(totalItems > 0 ? totalPages : 0).map(page => {
+      if (typeof page === 'string') return '<span class="pagination-ellipsis" aria-hidden="true">…</span>';
+      return '<button type="button" class="pagination-page' + (page === currentPage ? ' active' : '') + '" data-page="' + page + '"' +
+        (page === currentPage ? ' aria-current="page"' : '') + '>' + page + '</button>';
+    }).join('');
+    pages.innerHTML =
+      '<button type="button" class="pagination-nav" data-page="prev"' + (totalItems === 0 || currentPage <= 1 ? ' disabled' : '') + '>' +
+      '<i class="fa-solid fa-chevron-left" aria-hidden="true"></i><span>' + escapeHtml(t('pagination.previous')) + '</span></button>' +
+      '<div class="pagination-page-list">' + pageButtons + '</div>' +
+      '<button type="button" class="pagination-nav" data-page="next"' + (totalItems === 0 || currentPage >= totalPages ? ' disabled' : '') + '>' +
+      '<span>' + escapeHtml(t('pagination.next')) + '</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>';
   }
 
   function formatSubscriptionLabel(type) {
@@ -814,12 +890,18 @@
   function renderAccounts() {
     const container = $('accountsList');
     if (!container) return;
-    const filtered = getFilteredAccounts();
-    if (filtered.length === 0) {
+    const pagination = getAccountPage();
+    const visibleIds = new Set(pagination.accounts.map(account => account.id));
+    selectedAccounts.forEach(id => {
+      if (!visibleIds.has(id)) selectedAccounts.delete(id);
+    });
+    renderAccountPagination(pagination.totalItems, pagination.totalPages);
+    if (pagination.accounts.length === 0) {
       container.innerHTML = '<div class="empty-state">' + escapeHtml(t('accounts.empty')) + '</div>';
+      updateBatchBar();
       return;
     }
-    container.innerHTML = filtered.map(a => {
+    container.innerHTML = pagination.accounts.map(a => {
       const usagePct = (a.usagePercent || 0) * 100;
       const usageClass = usagePct > 90 ? 'critical' : usagePct > 70 ? 'high' : '';
       const trialPct = (a.trialUsagePercent || 0) * 100;
@@ -888,6 +970,7 @@
     }).join('');
     applyUsageBars(container);
     enhanceCustomSelects(container);
+    updateBatchBar();
   }
 
   // Account actions
@@ -2649,6 +2732,17 @@
 
     $('filterSearch').addEventListener('input', onFilterChange);
     $('filterStatusSelect').addEventListener('change', onFilterChange);
+    $('pageSizeSelect').addEventListener('change', onPageSizeChange);
+    $('paginationPrevTop').addEventListener('click', () => changeAccountPage(currentPage - 1));
+    $('paginationNextTop').addEventListener('click', () => changeAccountPage(currentPage + 1));
+    $('paginationPages').addEventListener('click', e => {
+      const button = e.target.closest('button[data-page]');
+      if (!button || button.disabled) return;
+      const target = button.dataset.page;
+      if (target === 'prev') changeAccountPage(currentPage - 1);
+      else if (target === 'next') changeAccountPage(currentPage + 1);
+      else changeAccountPage(parseInt(target, 10));
+    });
 
     $('accountsList').addEventListener('click', e => {
       const cb = e.target.closest('.account-checkbox');

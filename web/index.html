@@ -188,6 +188,27 @@
           <div class="card-header">
             <span class="card-title" data-i18n="accounts.title"></span>
             <div class="card-actions">
+              <div class="account-view-controls">
+                <div class="page-size-control">
+                  <label for="pageSizeSelect" data-i18n="pagination.perPage"></label>
+                  <select id="pageSizeSelect" data-i18n-aria-label="pagination.perPage">
+                    <option value="20" data-i18n="pagination.pageSize20"></option>
+                    <option value="50" data-i18n="pagination.pageSize50"></option>
+                    <option value="100" data-i18n="pagination.pageSize100"></option>
+                  </select>
+                </div>
+                <div class="pagination-compact" data-i18n-aria-label="pagination.navigation">
+                  <button type="button" class="btn btn-icon btn-sm btn-ghost" id="paginationPrevTop"
+                    data-i18n-title="pagination.previous" data-i18n-aria-label="pagination.previous">
+                    <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                  </button>
+                  <span id="paginationCompactText" class="pagination-compact-text">0 / 0</span>
+                  <button type="button" class="btn btn-icon btn-sm btn-ghost" id="paginationNextTop"
+                    data-i18n-title="pagination.next" data-i18n-aria-label="pagination.next">
+                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
               <label class="flex items-center gap-2 cursor-pointer select-none" title=""
                 data-i18n-title="privacy.tooltip">
                 <span class="text-xs font-medium" data-i18n="privacy.label"></span>
@@ -203,7 +224,7 @@
             </div>
           </div>
 
-          <div class="toolbar">
+          <div class="toolbar" id="accountsToolbar">
             <label class="flex items-center gap-1.5 cursor-pointer select-none shrink-0">
               <input type="checkbox" id="selectAllCheckbox" />
               <span class="text-xs" data-i18n="batch.selectAll"></span>
@@ -228,6 +249,10 @@
           </div>
 
           <div id="accountsList"></div>
+          <div class="accounts-pagination" id="accountsPagination">
+            <span class="pagination-summary" id="paginationSummary"></span>
+            <div class="pagination-pages" id="paginationPages" data-i18n-aria-label="pagination.navigation"></div>
+          </div>
         </div>
       </div>
 
